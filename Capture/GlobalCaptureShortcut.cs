@@ -63,7 +63,8 @@ internal sealed class GlobalCaptureShortcut : NativeWindow, IDisposable
     }
 
     private bool Register(CaptureShortcut shortcut, int id) =>
-        shortcut.IsValid && RegisterHotKey(Handle, id, (uint)shortcut.Modifiers | NoRepeat, (uint)shortcut.Key);
+        (shortcut.IsValid || shortcut.IsGifStop) &&
+        RegisterHotKey(Handle, id, (uint)shortcut.Modifiers | NoRepeat, (uint)shortcut.Key);
 
     protected override void WndProc(ref Message message)
     {

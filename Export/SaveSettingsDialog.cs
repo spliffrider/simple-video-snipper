@@ -8,6 +8,7 @@ internal sealed class SaveSettingsDialog : Form
     private readonly TextBox temporaryFolder = new() { Width = 340 };
     private readonly CheckBox copy = new() { Text = "Automatically copy the saved video file", AutoSize = true };
     private readonly CheckBox startArea = new() { Text = "Start recording immediately", AutoSize = true };
+    private readonly CheckBox startWithWindows = new() { Text = "Start with Windows in the system tray", AutoSize = true };
     private AudioSelection captureAudio;
     private readonly (ShortcutModifiers Modifier, CheckBox Box)[] modifiers =
     [
@@ -19,7 +20,7 @@ internal sealed class SaveSettingsDialog : Form
     private readonly ComboBox shortcutKey = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 104, AccessibleName = "Snip shortcut key" };
     private readonly Label shortcutError = new() { AutoSize = true, Visible = false, ForeColor = SystemColors.HotTrack };
 
-    public SaveSettingsDialog(SavePreferences preferences, string currentTemporaryFolder)
+    public SaveSettingsDialog(SavePreferences preferences, string currentTemporaryFolder, bool? startupEnabled)
     {
         Text = "Simple Video Snipper Settings";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -41,6 +42,12 @@ internal sealed class SaveSettingsDialog : Form
         temporaryFolder.AccessibleName = "Temporary recordings folder";
         copy.Checked = preferences.AutoCopy;
         startArea.Checked = preferences.StartAreaOnSelection;
+        startWithWindows.Checked = startupEnabled == true;
+        if (startupEnabled is null)
+        {
+            startWithWindows.Enabled = false;
+            startWithWindows.Text = "Windows startup setting unavailable";
+        }
         captureAudio = preferences.CaptureAudio;
         shortcutKey.Items.AddRange(CaptureShortcut.AvailableKeys.Select(key => (object)CaptureShortcut.KeyName(key)).ToArray());
         SetShortcut(preferences.SnipShortcut);
@@ -83,6 +90,8 @@ internal sealed class SaveSettingsDialog : Form
         {
             if (!SelectedShortcut.IsValid)
                 ShowShortcutError("Choose at least one modifier and a key.");
+            else if (SelectedShortcut == CaptureShortcut.QuickGif)
+                ShowShortcutError($"{CaptureShortcut.QuickGif} is reserved for recording a GIF.");
             else if (Path.IsPathFullyQualified(folder.Text.Trim()))
                 DialogResult = DialogResult.OK;
             else
@@ -114,9 +123,11 @@ internal sealed class SaveSettingsDialog : Form
         layout.Controls.Add(audioChoices, 1, 7);
         layout.Controls.Add(new Label { Text = "After drawing an area", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 8);
         layout.Controls.Add(startArea, 1, 8);
+        layout.Controls.Add(new Label { Text = "At sign-in", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 9);
+        layout.Controls.Add(startWithWindows, 1, 9);
         var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         buttons.Controls.AddRange([save, cancel]);
-        layout.Controls.Add(buttons, 1, 9);
+        layout.Controls.Add(buttons, 1, 10);
         Controls.Add(layout);
         AcceptButton = save;
         CancelButton = cancel;
@@ -129,6 +140,8 @@ internal sealed class SaveSettingsDialog : Form
             _ => "Audio off",
         };
     }
+
+    public bool StartWithWindows => startWithWindows.Checked;
 
     public SavePreferences Preferences => new()
     {

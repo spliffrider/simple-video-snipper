@@ -26,12 +26,18 @@ internal sealed class AreaSelectionOverlay : Form
     private readonly Bitmap snapshot;
     private readonly FlowLayoutPanel actions;
     private readonly bool startOnRelease;
+    private readonly string prompt;
     private Rectangle area;
     private Point? anchor;
 
-    public AreaSelectionOverlay(Screen screen, bool startOnRelease)
+    public AreaSelectionOverlay(Screen screen, bool startOnRelease, bool gif, CaptureShortcut? stopKey)
     {
         this.startOnRelease = startOnRelease;
+        prompt = gif && stopKey is { } key
+            ? $"Drag to record a GIF. Press {key} to stop and copy. Esc cancels selection."
+            : gif ? "Drag to record a GIF. Click Stop and copy GIF to finish. Esc cancels selection."
+            : startOnRelease ? "Drag to start recording. Press Esc to cancel."
+            : "Drag to select an area. Press Esc to cancel.";
         display = screen.Bounds;
         monitor = NativeCaptureMethods.MonitorFromPoint(
             new Point(display.Left + display.Width / 2, display.Top + display.Height / 2), 0);
@@ -100,10 +106,7 @@ internal sealed class AreaSelectionOverlay : Form
             }
         }
 
-        var text = anchor is not null || actions.Visible
-            ? $"{area.Width} × {area.Height} px"
-            : startOnRelease ? "Drag to start recording. Press Esc to cancel."
-                : "Drag to select an area. Press Esc to cancel.";
+        var text = anchor is not null || actions.Visible ? $"{area.Width} × {area.Height} px" : prompt;
         TextRenderer.DrawText(e.Graphics, text, Font, new Point(12, 12), Color.White, Color.Black);
     }
 

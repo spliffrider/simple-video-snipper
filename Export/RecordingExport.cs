@@ -91,9 +91,24 @@ internal static class RecordingExporter
             }
         }).ConfigureAwait(false);
 
-        var deleted = TryDelete(clip.Path);
-        return new ExportResult(destination, deleted ? null : "The final file was saved, but its temporary copy could not be removed.");
+        return FinishExport(clip, destination);
     }
+
+    public static async Task<ExportResult> SaveQuickGifAsync(PendingClip clip, string folder)
+    {
+        var destination = Path.GetFullPath(Path.Combine(folder, clip.Title + ".gif"));
+        Directory.CreateDirectory(folder);
+        using (var media = await ClipEditMedia.OpenAsync(clip).ConfigureAwait(false))
+        {
+            destination = await PublishAsync(destination, replace: false, uniqueName: true,
+                partial => media.RenderGifAsync(null, ClipEditMedia.ClearGifLongestSide, ClipEditMedia.ClearGifFrameRate,
+                    holdLastFrame: false, caption: null, CancellationToken.None, partial)).ConfigureAwait(false);
+        }
+        return FinishExport(clip, destination);
+    }
+
+    private static ExportResult FinishExport(PendingClip clip, string destination) =>
+        new(destination, TryDelete(clip.Path) ? null : "The final file was saved, but its temporary copy could not be removed.");
 
     public static async Task<ExportResult> SaveGifCopyAsync(string previewPath, string destination, bool replace)
     {

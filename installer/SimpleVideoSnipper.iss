@@ -5,7 +5,7 @@
   #define DisplayName "Simple Video Snipper"
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.2.3"
+  #define AppVersion "0.2.10"
 #endif
 
 [Setup]
@@ -42,6 +42,7 @@ Name: "{userprograms}\{#DisplayName}"; Filename: "{app}\SimpleVideoSnipper.exe"
 
 [Registry]
 Root: HKCU; Subkey: "Software\{#Profile}"; ValueType: string; ValueName: "TemporaryRecordingsFolder"; ValueData: "{code:GetRecordingsFolder}"; Check: Not HasStorageFolder
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#Profile}"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 Filename: "{app}\SimpleVideoSnipper.exe"; Description: "Open {#DisplayName}"; Flags: nowait postinstall skipifsilent

@@ -38,7 +38,8 @@ internal sealed class SaveWorkflow(RecordingStorage storage, PreferencesStore st
         choosing = true;
         try
         {
-            using var dialog = new SaveSettingsDialog(preferences, storage.CurrentFolder);
+            var startupEnabled = WindowsStartup.IsEnabled();
+            using var dialog = new SaveSettingsDialog(preferences, storage.CurrentFolder, startupEnabled);
             while (dialog.ShowDialog() == DialogResult.OK)
             {
                 try
@@ -46,7 +47,14 @@ internal sealed class SaveWorkflow(RecordingStorage storage, PreferencesStore st
                     var next = storage.WithFolder(dialog.Preferences);
                     if (storage.IsInPendingFolder(next.Folder, next))
                         throw new IOException("Choose a save folder outside the temporary recording files.");
-                    if (!shortcut.TryApply(next.SnipShortcut, () => store.Save(next)))
+                    void SaveSettings()
+                    {
+                        if (startupEnabled.HasValue && dialog.StartWithWindows != startupEnabled.Value)
+                            WindowsStartup.Change(dialog.StartWithWindows, () => store.Save(next));
+                        else
+                            store.Save(next);
+                    }
+                    if (!shortcut.TryApply(next.SnipShortcut, SaveSettings))
                     {
                         dialog.ShowShortcutError($"{next.SnipShortcut} is unavailable. Choose another shortcut.");
                         continue;
@@ -55,7 +63,7 @@ internal sealed class SaveWorkflow(RecordingStorage storage, PreferencesStore st
                     preferences = next;
                     break;
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
                 {
                     MessageBox.Show(exception.Message, "Could not save settings", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
@@ -315,6 +323,31 @@ internal sealed class SaveWorkflow(RecordingStorage storage, PreferencesStore st
             _ => null,
         };
 
+    public async Task SaveQuickGifAsync(PendingClip clip)
+    {
+        var folder = SaveFolder;
+        processing = true;
+        try
+        {
+            tray.Text = "Simple Video Snipper — Creating GIF";
+            if (storage.IsInPendingFolder(folder))
+                throw new IOException("Choose a save folder outside the temporary recording files.");
+            var result = await Task.Run(() => RecordingExporter.SaveQuickGifAsync(clip, folder));
+            ShowSavedNotice(result, autoCopy: true, quickGif: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            MessageBox.Show(exception.Message + Environment.NewLine + Environment.NewLine +
+                "The recording is still available under Unsaved recordings in the tray.",
+                "Could not create GIF", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            tray.Text = "Simple Video Snipper";
+            processing = false;
+        }
+    }
+
     private async Task SaveGifAsync(IWin32Window owner, PendingClip clip, SavePreferences settings, string preview)
     {
         var request = ChooseGifFile(owner, clip.Title, settings.Folder);
@@ -402,10 +435,17 @@ internal sealed class SaveWorkflow(RecordingStorage storage, PreferencesStore st
         return choice == saveAs ? SaveRetryAction.SaveAs : SaveRetryAction.Cancel;
     }
 
-    private void ShowSavedNotice(ExportResult result, bool autoCopy, IWin32Window? owner = null)
+    private void ShowSavedNotice(ExportResult result, bool autoCopy, IWin32Window? owner = null, bool quickGif = false)
     {
         notice?.Dispose();
         notice = new SavedRecordingNotice(result, autoCopy);
+        if (quickGif && notice.Copied && result.CleanupWarning is null)
+        {
+            notice.Dispose();
+            notice = null;
+            Notify("GIF copied", "Press Ctrl+V to paste your animated GIF.");
+            return;
+        }
         NativeCaptureMethods.ExcludeWindow(notice);
         if (owner is null)
             notice.Show();
@@ -474,6 +514,8 @@ internal sealed class SavedRecordingNotice : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    public bool Copied { get; private set; }
+
     private void SetStatus(string status) => state.Text = string.Join(Environment.NewLine,
         new[] { status, path, cleanupWarning }.OfType<string>());
 
@@ -482,6 +524,7 @@ internal sealed class SavedRecordingNotice : Form
         try
         {
             Clipboard.SetDataObject(FileData(path), copy: true, retryTimes: 5, retryDelay: 80);
+            Copied = true;
             SetStatus($"Copied the {fileType} file");
         }
         catch (ExternalException)
@@ -494,6 +537,24 @@ internal sealed class SavedRecordingNotice : Form
     {
         var data = new DataObject();
         data.SetFileDropList(new StringCollection { path });
+        // Supply the encoded animation to image-aware apps as well as a persistent file for attachments.
+        // Large recordings use the file alone to avoid duplicating them in clipboard memory.
+        if (Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if (new FileInfo(path).Length <= 32 * 1024 * 1024)
+                {
+                    var gif = File.ReadAllBytes(path);
+                    data.SetData("GIF", false, new MemoryStream(gif, writable: false));
+                    data.SetData("image/gif", false, new MemoryStream(gif, writable: false));
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // The Windows file drop can still be placed on the clipboard.
+            }
+        }
         return data;
     }
 

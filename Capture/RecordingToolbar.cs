@@ -6,10 +6,17 @@ internal sealed class RecordingToolbar : Form
 {
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
     private readonly Label warning = new() { AutoSize = true };
+    private readonly Label elapsed = new() { Text = "Recording  00:00", AutoSize = true, Anchor = AnchorStyles.Left };
+    private readonly Button button = new() { Text = "Stop recording", AutoSize = true };
+    private readonly RecordingHost.RecordingSession session;
+    private readonly GlobalCaptureShortcut? stopShortcut;
 
-    public RecordingToolbar(CaptureTarget target, RecordingHost.RecordingSession session)
+    public RecordingToolbar(CaptureTarget target, RecordingHost.RecordingSession session,
+        GlobalCaptureShortcut? gifShortcut, CaptureShortcut? stopKey)
     {
-        Text = target.IsWindow ? "Window recording" : "Area recording";
+        this.session = session;
+        IsGif = gifShortcut is not null;
+        Text = IsGif ? "GIF recording" : target.IsWindow ? "Window recording" : "Area recording";
         AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.FixedToolWindow;
         TopMost = true;
@@ -20,15 +27,13 @@ internal sealed class RecordingToolbar : Form
         Location = Screen.FromRectangle(target.Bounds).Bounds.Location;
 
         var clock = Stopwatch.StartNew();
-        var elapsed = new Label { Text = "Recording  00:00", AutoSize = true, Anchor = AnchorStyles.Left };
-        var button = new Button { Text = "Stop recording", AutoSize = true };
-        button.Click += (_, _) => session.RequestStop();
+        button.Click += (_, _) => RequestStop();
         FormClosing += (_, e) =>
         {
             if (e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
-                session.RequestStop();
+                RequestStop();
             }
         };
         var controls = new FlowLayoutPanel
@@ -41,6 +46,17 @@ internal sealed class RecordingToolbar : Form
         controls.Controls.AddRange([elapsed, button, warning]);
         Controls.Add(controls);
 
+        if (gifShortcut is not null)
+        {
+            if (stopKey is { } binding)
+                stopShortcut = new GlobalCaptureShortcut(binding, RequestStop);
+            UseGifShortcutToStop = stopShortcut?.IsRegistered != true && gifShortcut.IsRegistered;
+            var hint = stopShortcut?.IsRegistered == true ? $" ({stopShortcut.Binding})"
+                : UseGifShortcutToStop ? $" ({gifShortcut.Binding})" : "";
+            button.Text = "Stop and copy GIF" + hint;
+            button.TabStop = false;
+        }
+
         Shown += (_, _) => PlaceOutsideSelection(target.Bounds);
         timer.Tick += (_, _) =>
         {
@@ -52,6 +68,23 @@ internal sealed class RecordingToolbar : Form
     }
 
     protected override bool ShowWithoutActivation => true;
+
+    public bool IsGif { get; }
+    public bool UseGifShortcutToStop { get; }
+
+    public void RequestStop()
+    {
+        stopShortcut?.Dispose();
+        session.RequestStop();
+    }
+
+    public void ShowGifExport()
+    {
+        stopShortcut?.Dispose();
+        timer.Stop();
+        button.Visible = warning.Visible = false;
+        elapsed.Text = "Creating GIF…";
+    }
 
     public void ShowAudioWarning(string message) => warning.Text = message;
 
@@ -82,7 +115,10 @@ internal sealed class RecordingToolbar : Form
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
+            stopShortcut?.Dispose();
             timer.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

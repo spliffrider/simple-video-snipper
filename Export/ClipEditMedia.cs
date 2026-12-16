@@ -14,6 +14,9 @@ internal sealed record ClipEdits(TimeSpan Start, TimeSpan? End, Rectangle? Crop,
 internal sealed class ClipEditMedia(PendingClip clip, string ffmpeg, string ffprobe, string previewPath, string? previewCopy,
     TimeSpan duration, Size videoSize, bool hasAudio) : IDisposable
 {
+    public const int ClearGifLongestSide = 720;
+    public const int ClearGifFrameRate = 12;
+
     private (string Path, TimeSpan Duration)? playbackCopy;
     private ClipEdits? playbackEdits;
 
@@ -93,7 +96,7 @@ internal sealed class ClipEditMedia(PendingClip clip, string ffmpeg, string ffpr
     }
 
     public async Task<(string Path, Rectangle CaptionBounds)> RenderGifAsync(ClipEdits? edits, int longestSide, int frameRate, bool holdLastFrame,
-        GifCaption? caption, CancellationToken cancellationToken)
+        GifCaption? caption, CancellationToken cancellationToken, string? exportPartial = null)
     {
         var start = edits?.Start ?? TimeSpan.Zero;
         var end = edits?.End ?? Duration;
@@ -101,9 +104,10 @@ internal sealed class ClipEditMedia(PendingClip clip, string ffmpeg, string ffpr
             throw new ArgumentException("Choose a start time before the end time.");
 
         var folder = Path.GetDirectoryName(clip.Path)!;
-        var output = Path.Combine(folder, $".editor-gif-{Guid.NewGuid():N}.gif");
-        var palette = Path.ChangeExtension(output, ".palette.png");
-        var overlay = Path.ChangeExtension(output, ".caption.png");
+        var scratch = Path.Combine(folder, $".editor-gif-{Guid.NewGuid():N}.gif");
+        var output = exportPartial ?? scratch;
+        var palette = Path.ChangeExtension(scratch, ".palette.png");
+        var overlay = Path.ChangeExtension(scratch, ".caption.png");
         var crop = edits?.Crop is { } area ? CropFilter(area, edits.SourceSize) : FitTo(VideoSize);
         var size = GifCaption.ScaleFrame(edits?.Crop?.Size ?? VideoSize, longestSide);
         var scale = caption is null
@@ -142,7 +146,7 @@ internal sealed class ClipEditMedia(PendingClip clip, string ffmpeg, string ffpr
         }
         catch
         {
-            RecordingExporter.TryDelete(output);
+            RecordingExporter.TryDelete(scratch);
             throw;
         }
         finally

@@ -16,6 +16,14 @@ internal readonly record struct CaptureShortcut(ShortcutModifiers Modifiers, Key
         ShortcutModifiers.Shift | ShortcutModifiers.Windows;
 
     public static CaptureShortcut Default { get; } = new(ShortcutModifiers.Control | ShortcutModifiers.Alt, Keys.R);
+    public static CaptureShortcut QuickGif { get; } = new(ShortcutModifiers.Control | ShortcutModifiers.Shift, Keys.G);
+    private const char GifStopCharacter = '²';
+    internal bool IsGifStop { get; private init; }
+
+    internal static CaptureShortcut? GifStopForCurrentLayout() =>
+        NativeCaptureMethods.UnmodifiedKey(GifStopCharacter) is { } key
+            ? new CaptureShortcut(ShortcutModifiers.None, key) { IsGifStop = true }
+            : null;
 
     internal static IReadOnlyList<Keys> AvailableKeys { get; } = Enumerable.Range((int)Keys.A, 26).Select(key => (Keys)key)
         .Concat(Enumerable.Range((int)Keys.D0, 10).Select(key => (Keys)key))
@@ -29,6 +37,8 @@ internal readonly record struct CaptureShortcut(ShortcutModifiers Modifiers, Key
 
     public override string ToString()
     {
+        if (IsGifStop)
+            return GifStopCharacter.ToString();
         var parts = new List<string>(5);
         if (Modifiers.HasFlag(ShortcutModifiers.Windows)) parts.Add("Win");
         if (Modifiers.HasFlag(ShortcutModifiers.Control)) parts.Add("Ctrl");

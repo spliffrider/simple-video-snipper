@@ -108,7 +108,8 @@ internal sealed class GifPreviewDialog : Form
         var request = new CancellationTokenSource();
         renderRequest = request;
         var clear = preset.SelectedIndex == 1;
-        renderTask = RenderAsync(renderTask, clear ? 720 : 480, clear ? 12 : 10, hold.Checked, caption, afterTyping, request);
+        renderTask = RenderAsync(renderTask, clear ? ClipEditMedia.ClearGifLongestSide : 480,
+            clear ? ClipEditMedia.ClearGifFrameRate : 10, hold.Checked, caption, afterTyping, request);
     }
 
     private async Task RenderAsync(Task previous, int longestSide, int fps, bool holdLastFrame,

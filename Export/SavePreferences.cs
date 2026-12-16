@@ -50,9 +50,12 @@ internal sealed class PreferencesStore(string file)
             if (JsonSerializer.Deserialize<SavePreferences>(File.ReadAllText(file), Options)
                 is { Folder: { } folder } value && Path.IsPathFullyQualified(folder))
             {
-                if (value.SnipShortcut.IsValid)
+                if (value.SnipShortcut == CaptureShortcut.QuickGif)
+                    warning = $"{CaptureShortcut.QuickGif} now records a GIF. Using {CaptureShortcut.Default} for area videos.";
+                else if (value.SnipShortcut.IsValid)
                     return value;
-                warning = $"The saved snip shortcut was invalid. Using {CaptureShortcut.Default}.";
+                else
+                    warning = $"The saved snip shortcut was invalid. Using {CaptureShortcut.Default}.";
                 return value with { SnipShortcut = CaptureShortcut.Default };
             }
             warning = "Saving preferences contain an invalid folder. Using the defaults.";
